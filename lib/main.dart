@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import 'models/timer_preset.dart';
+import 'widgets/roulette_timer_picker.dart';
+
 void main() {
   runApp(const MyApp());
 }
@@ -134,14 +137,14 @@ class _MyHomePageState extends State<MyHomePage> {
             ),
             ListTile(
               leading: const Icon(Icons.looks_two),
-              title: const Text('Second Screen'),
+              title: const Text('Timer Picker Screen'),
               onTap: () {
                 Navigator.pop(context); // Close the drawer
                 Navigator.push(
                   context,
                   MaterialPageRoute(
                     builder: (context) =>
-                        const SecondScreen(title: 'Second Screen'),
+                        const SecondScreen(title: 'Timer Picker Screen'),
                   ),
                 );
               },
@@ -209,19 +212,15 @@ class SecondScreen extends StatefulWidget {
 }
 
 class _SecondScreenState extends State<SecondScreen> {
-  int _counter = 0;
+  final GlobalKey<RouletteTimerPickerState> _pickerKey =
+      GlobalKey<RouletteTimerPickerState>();
 
-  void _incrementCounter() {
-    setState(() {
-      _counter++;
-    });
-  }
-
-  void _resetCounter() {
-    setState(() {
-      _counter = 0;
-    });
-  }
+  TimerPreset _selectedPreset = TimerPreset.defaults.first;
+  late TimerDuration _currentDuration = TimerDuration(
+    hours: _selectedPreset.hours,
+    minutes: _selectedPreset.minutes,
+    seconds: _selectedPreset.seconds,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -235,9 +234,7 @@ class _SecondScreenState extends State<SecondScreen> {
             builder: (context) => IconButton(
               icon: const Icon(Icons.menu),
               tooltip: 'Open Menu',
-              onPressed: () {
-                Scaffold.of(context).openEndDrawer();
-              },
+              onPressed: () => Scaffold.of(context).openEndDrawer(),
             ),
           ),
         ],
@@ -259,51 +256,100 @@ class _SecondScreenState extends State<SecondScreen> {
               leading: const Icon(Icons.home),
               title: const Text('Home Screen'),
               onTap: () {
-                Navigator.pop(context); // Close drawer
-                Navigator.pop(context); // Return to Home screen
+                Navigator.pop(context);
+                Navigator.pop(context);
               },
             ),
             ListTile(
-              leading: const Icon(Icons.looks_two),
-              title: const Text('Second Screen'),
-              onTap: () {
-                Navigator.pop(context); // Close drawer
-              },
+              leading: const Icon(Icons.timer),
+              title: const Text('Second Screen (Timer)'),
+              onTap: () => Navigator.pop(context),
             ),
           ],
         ),
       ),
-      body: Stack(
-        children: [
-          Center(
+      body: AnimatedContainer(
+        duration: const Duration(milliseconds: 300),
+        decoration: BoxDecoration(gradient: _selectedPreset.backgroundGradient),
+        child: SafeArea(
+          child: Padding(
+            padding: EdgeInsets.only(
+              left: 16,
+              right: 16,
+              bottom: 16 + MediaQuery.of(context).padding.bottom,
+            ),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Text('Second Screen Count:'),
-                Text(
-                  '$_counter',
-                  style: Theme.of(context).textTheme.headlineMedium,
+                DropdownButton<TimerPreset>(
+                  value: _selectedPreset,
+                  dropdownColor: const Color(0xFF1E1B2E),
+                  style: const TextStyle(color: Colors.white),
+                  items: TimerPreset.defaults
+                      .map(
+                        (preset) => DropdownMenuItem(
+                          value: preset,
+                          child: Text('${preset.name} Timer'),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (preset) {
+                    if (preset == null) return;
+                    setState(() {
+                      _selectedPreset = preset;
+                      _currentDuration = TimerDuration(
+                        hours: preset.hours,
+                        minutes: preset.minutes,
+                        seconds: preset.seconds,
+                      );
+                    });
+                  },
+                ),
+                Expanded(
+                  child: Center(
+                    child: RouletteTimerPicker(
+                      key: _pickerKey,
+                      initialHours: _selectedPreset.hours,
+                      initialMinutes: _selectedPreset.minutes,
+                      initialSeconds: _selectedPreset.seconds,
+                      accentColor: _selectedPreset.accentColor,
+                      onChanged: (duration) {
+                        setState(() => _currentDuration = duration);
+                      },
+                    ),
+                  ),
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: () => _pickerKey.currentState?.resetToPreset(),
+                      icon: const Icon(Icons.refresh, color: Colors.white),
+                      label: const Text(
+                        'Reset Preset',
+                        style: TextStyle(color: Colors.white),
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    FilledButton.icon(
+                      onPressed: () {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              'Selected ${_selectedPreset.name}: ${_currentDuration.formatted}',
+                            ),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.play_arrow),
+                      label: const Text('Start'),
+                    ),
+                  ],
                 ),
               ],
             ),
           ),
-          Positioned(
-            bottom: 16.0 + MediaQuery.of(context).padding.bottom,
-            left: 16.0,
-            child: FloatingActionButton(
-              onPressed: _resetCounter,
-              tooltip: 'Reset',
-              heroTag: 'resetButtonSecond',
-              child: const Icon(Icons.refresh),
-            ),
-          ),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        heroTag: 'incrementButtonSecond',
-        child: const Icon(Icons.add),
+        ),
       ),
     );
   }
