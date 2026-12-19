@@ -1,0 +1,10 @@
+# Default owner for everything in the repository
+* @gauchoMS7
+
+# Security, governance, and repository configuration
+/.github/ @gauchoMS7
+/SECURITY.md @gauchoMS7
+
+# Mobile build & release surfaces (Android manifests, Gradle, Flutter config)
+/pubspec.yaml @gauchoMS7
+/android/ @gauchoMS7
