@@ -78,6 +78,29 @@ class _MyHomePageState extends State<MyHomePage> {
     );
   }
 
+  Widget _buildPresetIcon(TimerPreset preset) {
+    if (preset.iconAsset != null) {
+      return Image.asset(
+        preset.iconAsset!,
+        width: 24,
+        height: 24,
+        fit: BoxFit.contain,
+        semanticLabel: '${preset.name} icon',
+        errorBuilder: (_, __, ___) => Icon(
+          preset.icon,
+          color: preset.accentColor,
+          semanticLabel: '${preset.name} icon',
+        ),
+      );
+    }
+
+    return Icon(
+      preset.icon,
+      color: preset.accentColor,
+      semanticLabel: '${preset.name} icon',
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final presets = _filteredPresets;
@@ -200,6 +223,8 @@ class _MyHomePageState extends State<MyHomePage> {
                                           ],
                                         ),
                                   ),
+                                  const SizedBox(width: 16),
+                                  _buildPresetIcon(preset),
                                 ],
                               ),
                             ),

@@ -8,6 +8,8 @@ class TimerPreset {
     required this.minutes,
     required this.seconds,
     required this.backgroundGradient,
+    required this.icon,
+    this.iconAsset,
     this.accentColor = Colors.deepPurple,
   });
 
@@ -17,6 +19,8 @@ class TimerPreset {
   final int minutes;
   final int seconds;
   final Gradient backgroundGradient;
+  final IconData icon;
+  final String? iconAsset;
   final Color accentColor;
 
   static const List<TimerPreset> defaults = [
@@ -26,6 +30,7 @@ class TimerPreset {
       hours: 0,
       minutes: 0,
       seconds: 0,
+      icon: Icons.tune,
       backgroundGradient: LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
@@ -39,6 +44,8 @@ class TimerPreset {
       hours: 0,
       minutes: 5,
       seconds: 0,
+      icon: Icons.sports_esports,
+      iconAsset: 'assets/icons/chess_knight.png',
       backgroundGradient: LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
@@ -52,6 +59,8 @@ class TimerPreset {
       hours: 0,
       minutes: 3,
       seconds: 0,
+      icon: Icons.bolt,
+      iconAsset: 'assets/icons/chess_blitz.png',
       backgroundGradient: LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
@@ -65,6 +74,7 @@ class TimerPreset {
       hours: 0,
       minutes: 25,
       seconds: 0,
+      icon: Icons.psychology,
       backgroundGradient: LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
@@ -78,6 +88,7 @@ class TimerPreset {
       hours: 0,
       minutes: 1,
       seconds: 30,
+      icon: Icons.fitness_center,
       backgroundGradient: LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
