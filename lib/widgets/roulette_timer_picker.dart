@@ -238,20 +238,6 @@ class RouletteTimerPickerState extends State<RouletteTimerPicker> {
             ),
           ],
         ),
-        const SizedBox(height: 16),
-        Text(
-          TimerDuration(
-            hours: _hours,
-            minutes: _minutes,
-            seconds: _seconds,
-          ).formatted,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 20,
-            fontWeight: FontWeight.w600,
-            fontFeatures: [FontFeature.tabularFigures()],
-          ),
-        ),
       ],
     );
   }
