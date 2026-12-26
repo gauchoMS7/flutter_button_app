@@ -47,6 +47,19 @@ class TimerPreset {
       accentColor: Colors.lightBlueAccent,
     ),
     TimerPreset(
+      id: 'chess_modern_blitz',
+      name: 'Chess Modern Blitz',
+      hours: 0,
+      minutes: 3,
+      seconds: 0,
+      backgroundGradient: LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Color(0xFF232526), Color(0xFF414345)],
+      ),
+      accentColor: Colors.lightBlueAccent,
+    ),
+    TimerPreset(
       id: 'focus',
       name: 'Deep Focus',
       hours: 0,

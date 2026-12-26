@@ -14,45 +14,20 @@ void main() {
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
-  // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Flutter Demo',
       theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
+        colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
       ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
+      home: const MyHomePage(title: 'Timer Presets'),
     );
   }
 }
 
 class MyHomePage extends StatefulWidget {
   const MyHomePage({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
 
   final String title;
 
@@ -61,64 +36,62 @@ class MyHomePage extends StatefulWidget {
 }
 
 class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
 
-  void _incrementCounter() {
-    setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
-    });
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
-  // Added decrement method to decrease the counter value
-  void _decrementCounter() {
-    setState(() {
-      _counter--;
-    });
+  String _formatPresetTime(TimerPreset preset) {
+    return '${preset.hours.toString().padLeft(2, '0')}:'
+        '${preset.minutes.toString().padLeft(2, '0')}:'
+        '${preset.seconds.toString().padLeft(2, '0')}';
   }
 
-  // Added reset method to bring the counter back to 0
-  void _resetCounter() {
-    setState(() {
-      _counter = 0;
-    });
+  List<TimerPreset> get _filteredPresets {
+    final query = _searchQuery.trim().toLowerCase();
+    if (query.isEmpty) return TimerPreset.defaults;
+
+    return TimerPreset.defaults.where((preset) {
+      final nameMatch = preset.name.toLowerCase().contains(query);
+      final timeMatch = _formatPresetTime(preset).contains(query);
+      return nameMatch || timeMatch;
+    }).toList();
+  }
+
+  void _openSecondScreen({TimerPreset? preset}) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => SecondScreen(
+          title: 'Second Screen',
+          initialPreset: preset ?? TimerPreset.defaults.first,
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
+    final presets = _filteredPresets;
+
     return Scaffold(
       appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
         backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
         title: Text(widget.title),
-        // Top-right hamburger menu button
         actions: [
           Builder(
             builder: (context) => IconButton(
               icon: const Icon(Icons.menu),
               tooltip: 'Open Menu',
-              onPressed: () {
-                Scaffold.of(context).openEndDrawer();
-              },
+              onPressed: () => Scaffold.of(context).openEndDrawer(),
             ),
           ),
         ],
       ),
-      // Right-side drawer containing app screen names
       endDrawer: Drawer(
         child: ListView(
           padding: EdgeInsets.zero,
@@ -134,81 +107,116 @@ class _MyHomePageState extends State<MyHomePage> {
             ),
             ListTile(
               leading: const Icon(Icons.home),
-              title: const Text('Home Screen'),
-              onTap: () {
-                Navigator.pop(context); // Close the drawer
-              },
+              title: const Text('Timer Presets'),
+              onTap: () => Navigator.pop(context),
             ),
             ListTile(
-              leading: const Icon(Icons.looks_two),
-              title: const Text('Timer Picker Screen'),
+              leading: const Icon(Icons.timer),
+              title: const Text('Timer Settings'),
               onTap: () {
-                Navigator.pop(context); // Close the drawer
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) =>
-                        const SecondScreen(title: 'Timer Picker Screen'),
-                  ),
-                );
+                Navigator.pop(context);
+                _openSecondScreen();
               },
             ),
           ],
         ),
       ),
-      body: Stack(
-        children: [
-          Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Text('You have pushed the button this many times:'),
-                Text(
-                  '$_counter',
-                  style: Theme.of(context).textTheme.headlineMedium,
+      body: SafeArea(
+        child: Padding(
+          padding: EdgeInsets.only(
+            left: 16,
+            right: 16,
+            top: 16,
+            bottom: 16 + MediaQuery.of(context).padding.bottom,
+          ),
+          child: Column(
+            children: [
+              TextField(
+                controller: _searchController,
+                onChanged: (value) => setState(() => _searchQuery = value),
+                decoration: InputDecoration(
+                  hintText: 'Search presets...',
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: _searchQuery.isEmpty
+                      ? null
+                      : IconButton(
+                          icon: const Icon(Icons.clear),
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() => _searchQuery = '');
+                          },
+                        ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(height: 16),
+              Expanded(
+                child: presets.isEmpty
+                    ? const Center(child: Text('No matching presets found.'))
+                    : ListView.separated(
+                        itemCount: presets.length,
+                        separatorBuilder: (_, __) => const Divider(height: 1),
+                        itemBuilder: (context, index) {
+                          final preset = presets[index];
+                          return InkWell(
+                            onTap: () => _openSecondScreen(preset: preset),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                vertical: 16,
+                                horizontal: 8,
+                              ),
+                              child: Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      preset.name,
+                                      textAlign: TextAlign.start,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 16),
+                                  Text(
+                                    _formatPresetTime(preset),
+                                    textAlign: TextAlign.end,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleMedium
+                                        ?.copyWith(
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ],
           ),
-          // Positioned widget updated to clear the Android Navigation Bar
-          Positioned(
-            bottom: 16.0 + MediaQuery.of(context).padding.bottom,
-            left: 16.0,
-            child: FloatingActionButton(
-              onPressed: _resetCounter,
-              tooltip: 'Reset',
-              heroTag: 'resetButton',
-              child: const Icon(Icons.refresh),
-            ),
-          ),
-        ],
-      ),
-      floatingActionButton: Column(
-        mainAxisAlignment: MainAxisAlignment.end,
-        children: [
-          FloatingActionButton(
-            onPressed: _incrementCounter,
-            tooltip: 'Increment',
-            heroTag: 'incrementButton',
-            child: const Icon(Icons.add),
-          ),
-          const SizedBox(height: 16),
-          FloatingActionButton(
-            onPressed: _decrementCounter,
-            tooltip: 'Decrement',
-            heroTag: 'decrementButton',
-            child: const Icon(Icons.remove),
-          ),
-        ],
+        ),
       ),
     );
   }
 }
 
 class SecondScreen extends StatefulWidget {
-  const SecondScreen({super.key, required this.title});
+  SecondScreen({super.key, required this.title, TimerPreset? initialPreset})
+    : initialPreset = initialPreset ?? TimerPreset.defaults.first;
 
   final String title;
+  final TimerPreset initialPreset;
 
   @override
   State<SecondScreen> createState() => _SecondScreenState();
@@ -218,7 +226,7 @@ class _SecondScreenState extends State<SecondScreen> {
   final GlobalKey<RouletteTimerPickerState> _pickerKey =
       GlobalKey<RouletteTimerPickerState>();
 
-  TimerPreset _selectedPreset = TimerPreset.defaults.first;
+  late TimerPreset _selectedPreset = widget.initialPreset;
   late TimerDuration _currentDuration = TimerDuration(
     hours: _selectedPreset.hours,
     minutes: _selectedPreset.minutes,
@@ -432,31 +440,6 @@ class _SecondScreenState extends State<SecondScreen> {
   Widget _buildSetupView() {
     return Column(
       children: [
-        DropdownButton<TimerPreset>(
-          value: _selectedPreset,
-          dropdownColor: const Color(0xFF1E1B2E),
-          style: const TextStyle(color: Colors.white),
-          items: TimerPreset.defaults
-              .map(
-                (preset) => DropdownMenuItem(
-                  value: preset,
-                  child: Text('${preset.name} Timer'),
-                ),
-              )
-              .toList(),
-          onChanged: (preset) {
-            if (preset == null) return;
-            _countdownTimer?.cancel();
-            _resetPickerSilently(preset);
-            setState(() {
-              _selectedPreset = preset;
-              _targetEndTime = null;
-              _pausedRemaining = Duration.zero;
-              _completionAlertShown = false;
-              _status = TimerStatus.idle;
-            });
-          },
-        ),
         Expanded(
           child: Center(
             child: RouletteTimerPicker(
