@@ -63,12 +63,16 @@ class _MyHomePageState extends State<MyHomePage> {
   }
 
   void _openSecondScreen({TimerPreset? preset}) {
+    final selected = preset ?? TimerPreset.defaults.first;
+    final shouldAutoStart = selected.id != 'standard';
+
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => SecondScreen(
           title: 'Second Screen',
-          initialPreset: preset ?? TimerPreset.defaults.first,
+          initialPreset: selected,
+          autoStart: shouldAutoStart,
         ),
       ),
     );
@@ -112,7 +116,7 @@ class _MyHomePageState extends State<MyHomePage> {
             ),
             ListTile(
               leading: const Icon(Icons.timer),
-              title: const Text('Timer Settings'),
+              title: const Text('Timer Setup'),
               onTap: () {
                 Navigator.pop(context);
                 _openSecondScreen();
@@ -212,11 +216,16 @@ class _MyHomePageState extends State<MyHomePage> {
 }
 
 class SecondScreen extends StatefulWidget {
-  SecondScreen({super.key, required this.title, TimerPreset? initialPreset})
-    : initialPreset = initialPreset ?? TimerPreset.defaults.first;
+  SecondScreen({
+    super.key,
+    required this.title,
+    TimerPreset? initialPreset,
+    this.autoStart = false,
+  }) : initialPreset = initialPreset ?? TimerPreset.defaults.first;
 
   final String title;
   final TimerPreset initialPreset;
+  final bool autoStart;
 
   @override
   State<SecondScreen> createState() => _SecondScreenState();
@@ -226,7 +235,7 @@ class _SecondScreenState extends State<SecondScreen> {
   final GlobalKey<RouletteTimerPickerState> _pickerKey =
       GlobalKey<RouletteTimerPickerState>();
 
-  late TimerPreset _selectedPreset = widget.initialPreset;
+  late final TimerPreset _selectedPreset = widget.initialPreset;
   late TimerDuration _currentDuration = TimerDuration(
     hours: _selectedPreset.hours,
     minutes: _selectedPreset.minutes,
@@ -239,6 +248,18 @@ class _SecondScreenState extends State<SecondScreen> {
   Duration _pausedRemaining = Duration.zero;
   bool _completionAlertShown = false;
   bool _suppressPickerCallback = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.autoStart) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _startTimer();
+        }
+      });
+    }
+  }
 
   bool get _isInActiveTimerView =>
       _status == TimerStatus.running || _status == TimerStatus.paused;
@@ -312,10 +333,16 @@ class _SecondScreenState extends State<SecondScreen> {
 
   void _cancelToSetupScreen() {
     _countdownTimer?.cancel();
+    _targetEndTime = null;
+    _pausedRemaining = Duration.zero;
+    _completionAlertShown = false;
+
+    if (_selectedPreset.id != 'standard') {
+      Navigator.pop(context);
+      return;
+    }
+
     setState(() {
-      _targetEndTime = null;
-      _pausedRemaining = Duration.zero;
-      _completionAlertShown = false;
       _status = TimerStatus.idle;
     });
     _resetPickerSilently(_selectedPreset);
@@ -518,7 +545,7 @@ class _SecondScreenState extends State<SecondScreen> {
             ),
             ListTile(
               leading: const Icon(Icons.home),
-              title: const Text('Home Screen'),
+              title: const Text('Timer Presets'),
               onTap: () {
                 Navigator.pop(context);
                 Navigator.pop(context);
@@ -526,7 +553,7 @@ class _SecondScreenState extends State<SecondScreen> {
             ),
             ListTile(
               leading: const Icon(Icons.timer),
-              title: const Text('Second Screen (Timer)'),
+              title: const Text('Timer Setup'),
               onTap: () => Navigator.pop(context),
             ),
           ],
