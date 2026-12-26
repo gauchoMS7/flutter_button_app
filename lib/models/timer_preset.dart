@@ -24,7 +24,7 @@ class TimerPreset {
       id: 'standard',
       name: 'Standard',
       hours: 0,
-      minutes: 5,
+      minutes: 0,
       seconds: 0,
       backgroundGradient: LinearGradient(
         begin: Alignment.topCenter,
@@ -32,6 +32,19 @@ class TimerPreset {
         colors: [Color(0xFF1E1B2E), Color(0xFF12101C)],
       ),
       accentColor: Colors.deepPurpleAccent,
+    ),
+    TimerPreset(
+      id: 'chess_classical_blitz',
+      name: 'Chess Classical Blitz',
+      hours: 0,
+      minutes: 5,
+      seconds: 0,
+      backgroundGradient: LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Color(0xFF232526), Color(0xFF414345)],
+      ),
+      accentColor: Colors.lightBlueAccent,
     ),
     TimerPreset(
       id: 'focus',

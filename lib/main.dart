@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'models/timer_preset.dart';
 import 'widgets/roulette_timer_picker.dart';
+
+enum TimerStatus { idle, running, paused, finished }
 
 void main() {
   runApp(const MyApp());
@@ -201,7 +205,6 @@ class _MyHomePageState extends State<MyHomePage> {
   }
 }
 
-// Second Screen containing only Increment and Reset buttons
 class SecondScreen extends StatefulWidget {
   const SecondScreen({super.key, required this.title});
 
@@ -222,13 +225,291 @@ class _SecondScreenState extends State<SecondScreen> {
     seconds: _selectedPreset.seconds,
   );
 
+  TimerStatus _status = TimerStatus.idle;
+  Timer? _countdownTimer;
+  DateTime? _targetEndTime;
+  Duration _pausedRemaining = Duration.zero;
+  bool _completionAlertShown = false;
+  bool _suppressPickerCallback = false;
+
+  bool get _isInActiveTimerView =>
+      _status == TimerStatus.running || _status == TimerStatus.paused;
+
+  Duration _durationFromPicker(TimerDuration d) =>
+      Duration(hours: d.hours, minutes: d.minutes, seconds: d.seconds);
+
+  Duration _computeRemaining() {
+    switch (_status) {
+      case TimerStatus.running:
+        final end = _targetEndTime;
+        if (end == null) return Duration.zero;
+        final diff = end.difference(DateTime.now());
+        return diff.isNegative ? Duration.zero : diff;
+      case TimerStatus.paused:
+        return _pausedRemaining;
+      case TimerStatus.finished:
+        return Duration.zero;
+      case TimerStatus.idle:
+        return _durationFromPicker(_currentDuration);
+    }
+  }
+
+  String _formatDuration(Duration d) {
+    final totalSeconds = d.inSeconds;
+    final hours = totalSeconds ~/ 3600;
+    final minutes = (totalSeconds % 3600) ~/ 60;
+    final seconds = totalSeconds % 60;
+    return '${hours.toString().padLeft(2, '0')}:'
+        '${minutes.toString().padLeft(2, '0')}:'
+        '${seconds.toString().padLeft(2, '0')}';
+  }
+
+  void _startTimer() {
+    final initialRemaining = _status == TimerStatus.paused
+        ? _pausedRemaining
+        : _durationFromPicker(_currentDuration);
+
+    if (initialRemaining <= Duration.zero) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Set a duration above 00:00:00 first.')),
+      );
+      return;
+    }
+
+    _completionAlertShown = false;
+    final endTime = DateTime.now().add(initialRemaining);
+
+    setState(() {
+      _targetEndTime = endTime;
+      _pausedRemaining = Duration.zero;
+      _status = TimerStatus.running;
+    });
+
+    _startTicker();
+  }
+
+  void _togglePauseResume() {
+    if (_status == TimerStatus.running) {
+      _countdownTimer?.cancel();
+      final remaining = _computeRemaining();
+      setState(() {
+        _pausedRemaining = remaining;
+        _targetEndTime = null;
+        _status = TimerStatus.paused;
+      });
+    } else if (_status == TimerStatus.paused) {
+      _startTimer();
+    }
+  }
+
+  void _cancelToSetupScreen() {
+    _countdownTimer?.cancel();
+    setState(() {
+      _targetEndTime = null;
+      _pausedRemaining = Duration.zero;
+      _completionAlertShown = false;
+      _status = TimerStatus.idle;
+    });
+    _resetPickerSilently(_selectedPreset);
+  }
+
+  void _startTicker() {
+    _countdownTimer?.cancel();
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+
+      final remaining = _computeRemaining();
+      if (remaining <= Duration.zero) {
+        timer.cancel();
+        setState(() {
+          _targetEndTime = null;
+          _pausedRemaining = Duration.zero;
+          _status = TimerStatus.finished;
+        });
+        _triggerCompletionAlertOnce();
+      } else {
+        setState(() {});
+      }
+    });
+  }
+
+  void _triggerCompletionAlertOnce() {
+    if (!mounted || _completionAlertShown) return;
+    _completionAlertShown = true;
+
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('${_selectedPreset.name} timer finished!')),
+    );
+  }
+
+  void _resetPickerSilently(TimerPreset preset) {
+    _suppressPickerCallback = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _pickerKey.currentState?.resetToPreset();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _suppressPickerCallback = false;
+        }
+      });
+    });
+
+    _currentDuration = TimerDuration(
+      hours: preset.hours,
+      minutes: preset.minutes,
+      seconds: preset.seconds,
+    );
+  }
+
+  void _resetTimer() {
+    _countdownTimer?.cancel();
+    _resetPickerSilently(_selectedPreset);
+    setState(() {
+      _targetEndTime = null;
+      _pausedRemaining = Duration.zero;
+      _completionAlertShown = false;
+      _status = TimerStatus.idle;
+    });
+  }
+
+  @override
+  void dispose() {
+    _countdownTimer?.cancel();
+    super.dispose();
+  }
+
+  Widget _buildActiveCountdownView(Duration remaining) {
+    final isPaused = _status == TimerStatus.paused;
+
+    return Column(
+      children: [
+        Expanded(
+          child: Center(
+            child: Text(
+              _formatDuration(remaining),
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 52,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 2,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+        ),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _cancelToSetupScreen,
+                icon: const Icon(Icons.close, color: Colors.white),
+                label: const Text(
+                  'Cancel',
+                  style: TextStyle(color: Colors.white),
+                ),
+              ),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: _togglePauseResume,
+                icon: Icon(isPaused ? Icons.play_arrow : Icons.pause),
+                label: Text(isPaused ? 'Resume' : 'Pause'),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSetupView() {
+    return Column(
+      children: [
+        DropdownButton<TimerPreset>(
+          value: _selectedPreset,
+          dropdownColor: const Color(0xFF1E1B2E),
+          style: const TextStyle(color: Colors.white),
+          items: TimerPreset.defaults
+              .map(
+                (preset) => DropdownMenuItem(
+                  value: preset,
+                  child: Text('${preset.name} Timer'),
+                ),
+              )
+              .toList(),
+          onChanged: (preset) {
+            if (preset == null) return;
+            _countdownTimer?.cancel();
+            _resetPickerSilently(preset);
+            setState(() {
+              _selectedPreset = preset;
+              _targetEndTime = null;
+              _pausedRemaining = Duration.zero;
+              _completionAlertShown = false;
+              _status = TimerStatus.idle;
+            });
+          },
+        ),
+        Expanded(
+          child: Center(
+            child: RouletteTimerPicker(
+              key: _pickerKey,
+              initialHours: _selectedPreset.hours,
+              initialMinutes: _selectedPreset.minutes,
+              initialSeconds: _selectedPreset.seconds,
+              accentColor: _selectedPreset.accentColor,
+              onChanged: (duration) {
+                if (_suppressPickerCallback) return;
+                _countdownTimer?.cancel();
+                setState(() {
+                  _targetEndTime = null;
+                  _pausedRemaining = Duration.zero;
+                  _completionAlertShown = false;
+                  _status = TimerStatus.idle;
+                  _currentDuration = duration;
+                });
+              },
+            ),
+          ),
+        ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            OutlinedButton.icon(
+              onPressed: _resetTimer,
+              icon: const Icon(Icons.refresh, color: Colors.white),
+              label: const Text(
+                'Reset Preset',
+                style: TextStyle(color: Colors.white),
+              ),
+            ),
+            const SizedBox(width: 16),
+            FilledButton.icon(
+              onPressed: _startTimer,
+              icon: const Icon(Icons.play_arrow),
+              label: const Text('Start'),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final remaining = _computeRemaining();
+
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Theme.of(context).colorScheme.inversePrimary,
         title: Text(widget.title),
-        // Top-right hamburger menu button for second screen as well
         actions: [
           Builder(
             builder: (context) => IconButton(
@@ -278,76 +559,9 @@ class _SecondScreenState extends State<SecondScreen> {
               right: 16,
               bottom: 16 + MediaQuery.of(context).padding.bottom,
             ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                DropdownButton<TimerPreset>(
-                  value: _selectedPreset,
-                  dropdownColor: const Color(0xFF1E1B2E),
-                  style: const TextStyle(color: Colors.white),
-                  items: TimerPreset.defaults
-                      .map(
-                        (preset) => DropdownMenuItem(
-                          value: preset,
-                          child: Text('${preset.name} Timer'),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (preset) {
-                    if (preset == null) return;
-                    setState(() {
-                      _selectedPreset = preset;
-                      _currentDuration = TimerDuration(
-                        hours: preset.hours,
-                        minutes: preset.minutes,
-                        seconds: preset.seconds,
-                      );
-                    });
-                  },
-                ),
-                Expanded(
-                  child: Center(
-                    child: RouletteTimerPicker(
-                      key: _pickerKey,
-                      initialHours: _selectedPreset.hours,
-                      initialMinutes: _selectedPreset.minutes,
-                      initialSeconds: _selectedPreset.seconds,
-                      accentColor: _selectedPreset.accentColor,
-                      onChanged: (duration) {
-                        setState(() => _currentDuration = duration);
-                      },
-                    ),
-                  ),
-                ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    OutlinedButton.icon(
-                      onPressed: () => _pickerKey.currentState?.resetToPreset(),
-                      icon: const Icon(Icons.refresh, color: Colors.white),
-                      label: const Text(
-                        'Reset Preset',
-                        style: TextStyle(color: Colors.white),
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    FilledButton.icon(
-                      onPressed: () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              'Selected ${_selectedPreset.name}: ${_currentDuration.formatted}',
-                            ),
-                          ),
-                        );
-                      },
-                      icon: const Icon(Icons.play_arrow),
-                      label: const Text('Start'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+            child: _isInActiveTimerView
+                ? _buildActiveCountdownView(remaining)
+                : _buildSetupView(),
           ),
         ),
       ),
