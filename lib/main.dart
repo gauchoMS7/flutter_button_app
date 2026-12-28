@@ -105,7 +105,10 @@ class _MainPresetsScreenState extends State<MainPresetsScreen> {
     TimerPreset.defaults,
   );
   final TextEditingController _searchController = TextEditingController();
+  final Set<String> _selectedPresetIds = <String>{};
+
   String _query = '';
+  bool _isSelectionMode = false;
 
   @override
   void dispose() {
@@ -120,6 +123,106 @@ class _MainPresetsScreenState extends State<MainPresetsScreen> {
       final timeStr = formatHms(p.hours, p.minutes, p.seconds);
       return p.name.toLowerCase().contains(q) || timeStr.contains(q);
     }).toList();
+  }
+
+  bool _areAllVisibleSelected(List<TimerPreset> visible) {
+    if (visible.isEmpty) return false;
+    return visible.every((p) => _selectedPresetIds.contains(p.id));
+  }
+
+  bool? _selectAllCheckboxValue(List<TimerPreset> visible) {
+    final selectedCount = visible
+        .where((p) => _selectedPresetIds.contains(p.id))
+        .length;
+    if (selectedCount == 0) return false;
+    if (selectedCount == visible.length) return true;
+    return null;
+  }
+
+  void _enterSelectionMode(String id) {
+    setState(() {
+      _isSelectionMode = true;
+      _selectedPresetIds.add(id);
+    });
+  }
+
+  void _togglePresetSelection(String id) {
+    setState(() {
+      if (_selectedPresetIds.contains(id)) {
+        _selectedPresetIds.remove(id);
+        if (_selectedPresetIds.isEmpty) {
+          _isSelectionMode = false;
+        }
+      } else {
+        _isSelectionMode = true;
+        _selectedPresetIds.add(id);
+      }
+    });
+  }
+
+  void _toggleSelectAll(List<TimerPreset> visible) {
+    setState(() {
+      if (_areAllVisibleSelected(visible)) {
+        for (final preset in visible) {
+          _selectedPresetIds.remove(preset.id);
+        }
+        if (_selectedPresetIds.isEmpty) {
+          _isSelectionMode = false;
+        }
+      } else {
+        _isSelectionMode = true;
+        for (final preset in visible) {
+          _selectedPresetIds.add(preset.id);
+        }
+      }
+    });
+  }
+
+  void _exitSelectionMode() {
+    setState(() {
+      _isSelectionMode = false;
+      _selectedPresetIds.clear();
+    });
+  }
+
+  void _deleteSelectedPresets() {
+    if (_selectedPresetIds.isEmpty) return;
+
+    final removedEntries = <({int index, TimerPreset preset})>[];
+    for (var i = 0; i < _presets.length; i++) {
+      if (_selectedPresetIds.contains(_presets[i].id)) {
+        removedEntries.add((index: i, preset: _presets[i]));
+      }
+    }
+
+    setState(() {
+      _presets.removeWhere((p) => _selectedPresetIds.contains(p.id));
+      _selectedPresetIds.clear();
+      _isSelectionMode = false;
+    });
+
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.clearSnackBars();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          removedEntries.length == 1
+              ? 'Removed 1 preset.'
+              : 'Removed ${removedEntries.length} presets.',
+        ),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () {
+            setState(() {
+              for (final entry in removedEntries) {
+                final insertAt = entry.index.clamp(0, _presets.length);
+                _presets.insert(insertAt, entry.preset);
+              }
+            });
+          },
+        ),
+      ),
+    );
   }
 
   Future<void> _openSetup({TimerPreset? draft}) async {
@@ -150,128 +253,242 @@ class _MainPresetsScreenState extends State<MainPresetsScreen> {
   Widget build(BuildContext context) {
     final items = _filteredPresets;
 
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        title: Row(
-          children: [
-            IconButton(
-              icon: const Icon(Icons.add),
-              tooltip: 'Add Timer Preset',
-              onPressed: () => _openSetup(),
-            ),
-            const SizedBox(width: 4),
-            const Expanded(
-              child: Text('Timer Presets', overflow: TextOverflow.ellipsis),
-            ),
-          ],
-        ),
-        actions: [
-          Builder(
-            builder: (ctx) => IconButton(
-              icon: const Icon(Icons.menu),
-              tooltip: 'Menu',
-              onPressed: () => Scaffold.of(ctx).openEndDrawer(),
-            ),
-          ),
-        ],
-      ),
-      endDrawer: buildAppDrawer(
-        context,
-        onOpenMain: () {},
-        onOpenSetup: () => _openSetup(),
-      ),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            children: [
-              TextField(
-                controller: _searchController,
-                onChanged: (value) => setState(() => _query = value),
-                decoration: InputDecoration(
-                  hintText: 'Search presets...',
-                  prefixIcon: const Icon(Icons.search),
-                  suffixIcon: _query.isEmpty
-                      ? null
-                      : IconButton(
-                          icon: const Icon(Icons.clear),
-                          onPressed: () {
-                            _searchController.clear();
-                            setState(() => _query = '');
-                          },
+    return PopScope(
+      canPop: !_isSelectionMode,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _isSelectionMode) {
+          _exitSelectionMode();
+        }
+      },
+      child: Scaffold(
+        appBar: _isSelectionMode
+            ? AppBar(
+                backgroundColor: Theme.of(context)
+                    .colorScheme
+                    .secondaryContainer,
+                titleSpacing: 0,
+                leading: IconButton(
+                  icon: const Icon(Icons.close),
+                  tooltip: 'Exit selection',
+                  onPressed: _exitSelectionMode,
+                ),
+                title: Row(
+                  children: [
+                    InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: items.isEmpty
+                          ? null
+                          : () => _toggleSelectAll(items),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 4,
                         ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Checkbox(
+                              tristate: true,
+                              materialTapTargetSize:
+                                  MaterialTapTargetSize.shrinkWrap,
+                              visualDensity: VisualDensity.compact,
+                              value: _selectAllCheckboxValue(items),
+                              semanticLabel: _areAllVisibleSelected(items)
+                                  ? 'Unmark all presets'
+                                  : 'Mark all presets',
+                              onChanged: items.isEmpty
+                                  ? null
+                                  : (_) => _toggleSelectAll(items),
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              _areAllVisibleSelected(items)
+                                  ? 'Unmark all'
+                                  : 'Mark all',
+                              style: Theme.of(context).textTheme.titleSmall
+                                  ?.copyWith(fontWeight: FontWeight.w600),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        '(${_selectedPresetIds.length})',
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                    ),
+                  ],
+                ),
+                actions: [
+                  IconButton(
+                    icon: const Icon(Icons.delete),
+                    tooltip: 'Delete marked presets',
+                    onPressed: _selectedPresetIds.isEmpty
+                        ? null
+                        : _deleteSelectedPresets,
+                  ),
+                ],
+              )
+            : AppBar(
+                backgroundColor: Theme.of(context).colorScheme.inversePrimary,
+                title: Row(
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.add),
+                      tooltip: 'Add Timer Preset',
+                      onPressed: () => _openSetup(),
+                    ),
+                    const SizedBox(width: 4),
+                    const Expanded(
+                      child: Text(
+                        'Timer Presets',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+                actions: [
+                  Builder(
+                    builder: (ctx) => IconButton(
+                      icon: const Icon(Icons.menu),
+                      tooltip: 'Menu',
+                      onPressed: () => Scaffold.of(ctx).openEndDrawer(),
+                    ),
+                  ),
+                ],
+              ),
+        endDrawer: buildAppDrawer(
+          context,
+          onOpenMain: () {},
+          onOpenSetup: () => _openSetup(),
+        ),
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              children: [
+                TextField(
+                  controller: _searchController,
+                  onChanged: (value) => setState(() => _query = value),
+                  decoration: InputDecoration(
+                    hintText: 'Search presets...',
+                    prefixIcon: const Icon(Icons.search),
+                    suffixIcon: _query.isEmpty
+                        ? null
+                        : IconButton(
+                            icon: const Icon(Icons.clear),
+                            onPressed: () {
+                              _searchController.clear();
+                              setState(() => _query = '');
+                            },
+                          ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 16),
-              Expanded(
-                child: items.isEmpty
-                    ? const Center(child: Text('No matching presets.'))
-                    : ListView.separated(
-                        itemCount: items.length,
-                        separatorBuilder: (_, __) => const Divider(height: 1),
-                        itemBuilder: (context, index) {
-                          final preset = items[index];
-                          return InkWell(
-                            onTap: () => _openActiveTimer(preset),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                vertical: 14,
-                                horizontal: 8,
-                              ),
+                const SizedBox(height: 16),
+                Expanded(
+                  child: items.isEmpty
+                      ? const Center(child: Text('No matching presets.'))
+                      : ListView.separated(
+                          itemCount: items.length,
+                          separatorBuilder: (_, __) => const Divider(height: 1),
+                          itemBuilder: (context, index) {
+                            final preset = items[index];
+                            final isSelected = _selectedPresetIds.contains(
+                              preset.id,
+                            );
+
+                            return Container(
+                              color: isSelected
+                                  ? Theme.of(context)
+                                        .colorScheme
+                                        .primaryContainer
+                                        .withValues(alpha: 0.35)
+                                  : null,
                               child: Row(
                                 children: [
-                                  Expanded(
-                                    flex: 4,
-                                    child: Text(
-                                      preset.name,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleMedium
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                    ),
+                                  Checkbox(
+                                    value: isSelected,
+                                    semanticLabel: isSelected
+                                        ? 'Unmark ${preset.name}'
+                                        : 'Mark ${preset.name}',
+                                    onChanged: (_) => _isSelectionMode
+                                        ? _togglePresetSelection(preset.id)
+                                        : _enterSelectionMode(preset.id),
                                   ),
                                   Expanded(
-                                    flex: 3,
-                                    child: Text(
-                                      formatHms(
-                                        preset.hours,
-                                        preset.minutes,
-                                        preset.seconds,
-                                      ),
-                                      textAlign: TextAlign.center,
-                                      style: const TextStyle(
-                                        fontFeatures: [
-                                          FontFeature.tabularFigures(),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                  SizedBox(
-                                    width: 40,
-                                    child: Align(
-                                      alignment: Alignment.centerRight,
-                                      child: buildPresetIconWidget(
-                                        context,
-                                        fallbackIcon: preset.icon,
-                                        accentColor: preset.accentColor,
-                                        iconAsset: preset.iconAsset,
+                                    child: InkWell(
+                                      onTap: () => _isSelectionMode
+                                          ? _togglePresetSelection(preset.id)
+                                          : _openActiveTimer(preset),
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 14,
+                                          horizontal: 8,
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Expanded(
+                                              flex: 4,
+                                              child: Text(
+                                                preset.name,
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .titleMedium
+                                                    ?.copyWith(
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                    ),
+                                              ),
+                                            ),
+                                            Expanded(
+                                              flex: 3,
+                                              child: Text(
+                                                formatHms(
+                                                  preset.hours,
+                                                  preset.minutes,
+                                                  preset.seconds,
+                                                ),
+                                                textAlign: TextAlign.center,
+                                                style: const TextStyle(
+                                                  fontFeatures: [
+                                                    FontFeature.tabularFigures(),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                            SizedBox(
+                                              width: 40,
+                                              child: Align(
+                                                alignment:
+                                                    Alignment.centerRight,
+                                                child: buildPresetIconWidget(
+                                                  context,
+                                                  fallbackIcon: preset.icon,
+                                                  accentColor:
+                                                      preset.accentColor,
+                                                  iconAsset: preset.iconAsset,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
                                       ),
                                     ),
                                   ),
                                 ],
                               ),
-                            ),
-                          );
-                        },
-                      ),
-              ),
-            ],
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -321,8 +538,8 @@ class _TimerSetupScreenState extends State<TimerSetupScreen> {
     _notifications = Set<TimerNotificationType>.from(
       draft?.notificationTypes ?? {TimerNotificationType.sound},
     );
-    _buttonType = _category == TimerCategory.standard
-        ? TimerButtonType.pauseResume
+    _buttonType = _category == TimerCategory.game
+        ? TimerButtonType.resumeReset
         : (draft?.buttonType ?? TimerButtonType.pauseResume);
     _duration = TimerDuration(
       hours: draft?.hours ?? 0,
@@ -352,6 +569,11 @@ class _TimerSetupScreenState extends State<TimerSetupScreen> {
       buttonType: _category == TimerCategory.game
           ? TimerButtonType.resumeReset
           : _buttonType,
+      backgroundGradient: const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Color(0xFF1E1B2E), Color(0xFF12101C)],
+      ),
     );
   }
 
@@ -420,12 +642,11 @@ class _TimerSetupScreenState extends State<TimerSetupScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isStandard = _category == TimerCategory.standard;
     final isGame = _category == TimerCategory.game;
-
     final availableButtonTypes = isGame
         ? const [TimerButtonType.resumeReset]
         : const [TimerButtonType.pauseResume, TimerButtonType.resumeReset];
+
     final notificationSummary = _notifications.isEmpty
         ? 'None selected'
         : _notifications.map((e) => e.label).join(', ');
@@ -478,10 +699,8 @@ class _TimerSetupScreenState extends State<TimerSetupScreen> {
                           if (_category == TimerCategory.game) {
                             _buttonType = TimerButtonType.resumeReset;
                           } else if (_buttonType ==
-                                  TimerButtonType.resumeReset &&
-                              _category == TimerCategory.standard) {
-                            // Keep either pauseResume or resumeReset; default if somehow unset.
-                            _buttonType = _buttonType;
+                              TimerButtonType.resumeReset) {
+                            _buttonType = TimerButtonType.pauseResume;
                           }
                         });
                       },
@@ -556,34 +775,33 @@ class _TimerSetupScreenState extends State<TimerSetupScreen> {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    Opacity(
-                      opacity: isStandard ? 0.45 : 1.0,
-                      child: DropdownButtonFormField<TimerButtonType>(
-                        value: isGame
-                            ? TimerButtonType.resumeReset
-                            : (isStandard
-                                  ? TimerButtonType.pauseResume
-                                  : _buttonType),
-                        decoration: const InputDecoration(
-                          labelText: 'Button Type',
-                          border: OutlineInputBorder(),
-                        ),
-                        items: availableButtonTypes
-                            .map(
-                              (b) => DropdownMenuItem(
-                                value: b,
-                                child: Text(b.label),
-                              ),
-                            )
-                            .toList(),
-                        onChanged: isGame
-                            ? null
-                            : (value) {
-                                if (value != null) {
-                                  setState(() => _buttonType = value);
-                                }
-                              },
+                    DropdownButtonFormField<TimerButtonType>(
+                      value: isGame
+                          ? TimerButtonType.resumeReset
+                          : (_buttonType == TimerButtonType.resumeReset
+                                ? TimerButtonType.resumeReset
+                                : TimerButtonType.pauseResume),
+                      decoration: InputDecoration(
+                        labelText: isGame
+                            ? 'Button Type (Locked for Game)'
+                            : 'Button Type',
+                        border: const OutlineInputBorder(),
                       ),
+                      items: availableButtonTypes
+                          .map(
+                            (b) => DropdownMenuItem(
+                              value: b,
+                              child: Text(b.label),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: isGame
+                          ? null
+                          : (value) {
+                              if (value != null) {
+                                setState(() => _buttonType = value);
+                              }
+                            },
                     ),
                   ],
                 ),
@@ -628,17 +846,16 @@ class ActiveTimerScreen extends StatefulWidget {
 }
 
 class _ActiveTimerScreenState extends State<ActiveTimerScreen> {
-  late Duration _remaining; // Standard mode
+  late Duration _remaining;
   bool _isPaused = false;
   DateTime? _endTime;
 
-  late Duration _topRemaining; // Game mode (clock 0)
-  late Duration _bottomRemaining; // Game mode (clock 1)
-  int? _activeSide; // null = not started, 0 = top, 1 = bottom
+  late Duration _topRemaining;
+  late Duration _bottomRemaining;
+  int? _activeSide;
   DateTime? _turnEndTime;
 
   Timer? _ticker;
-  final bool _completed = false;
 
   bool get _isGame => widget.preset.category == TimerCategory.game;
 
@@ -655,12 +872,17 @@ class _ActiveTimerScreenState extends State<ActiveTimerScreen> {
     }
   }
 
-  // --- Standard mode ---
+  Duration _clampNonNegative(Duration? d) {
+    if (d == null || d.isNegative) return Duration.zero;
+    return d;
+  }
+
   void _startStandardCountdown() {
     if (_remaining <= Duration.zero) {
       _ticker?.cancel();
       setState(() {
         _remaining = Duration.zero;
+        _endTime = null;
         _isPaused = true;
       });
       return;
@@ -687,36 +909,35 @@ class _ActiveTimerScreenState extends State<ActiveTimerScreen> {
     });
   }
 
-  void _resetStandardCountdown() {
-    _ticker?.cancel();
-    _remaining = widget.preset.duration;
-    _startStandardCountdown();
-  }
-
   void _pauseOrResumeStandard() {
     if (_isPaused) {
+      if (_remaining <= Duration.zero) {
+        _remaining = widget.preset.duration;
+      }
       _startStandardCountdown();
     } else {
       _ticker?.cancel();
       final end = _endTime;
       setState(() {
         _remaining = _clampNonNegative(end?.difference(DateTime.now()));
+        _endTime = null;
         _isPaused = true;
       });
     }
   }
 
-  // --- Game (Chess Clock) mode ---
-  void _onGameButtonPressed(int side) {
-    if (_completed) return;
+  void _resetStandardCountdown() {
+    _ticker?.cancel();
+    _remaining = widget.preset.duration;
+    _startStandardCountdown();
+  }
 
-    // First press: start the pressed clock.
+  void _onGameButtonPressed(int side) {
     if (_activeSide == null) {
       _startGameTurn(side);
       return;
     }
 
-    // Subsequent presses: pressing the active clock resets it and starts the other.
     if (_activeSide == side) {
       final otherSide = side == 0 ? 1 : 0;
       if (side == 0) {
@@ -768,11 +989,6 @@ class _ActiveTimerScreenState extends State<ActiveTimerScreen> {
     setState(() {});
   }
 
-  Duration _clampNonNegative(Duration? d) {
-    if (d == null || d.isNegative) return Duration.zero;
-    return d;
-  }
-
   void _cancelToMain() {
     _ticker?.cancel();
     Navigator.pop(context);
@@ -802,6 +1018,11 @@ class _ActiveTimerScreenState extends State<ActiveTimerScreen> {
     );
   }
 
+  String _formatDuration(Duration d) {
+    final totalSec = d.inSeconds;
+    return formatHms(totalSec ~/ 3600, (totalSec % 3600) ~/ 60, totalSec % 60);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -822,15 +1043,12 @@ class _ActiveTimerScreenState extends State<ActiveTimerScreen> {
   }
 
   Widget _buildGameLayout() {
-    final topText = _formatDuration(_topRemaining);
-    final bottomText = _formatDuration(_bottomRemaining);
-
     return Column(
       children: [
         _buildChessClockButton(0, 'Resume / Reset (Top)'),
         const SizedBox(height: 12),
         Text(
-          topText,
+          _formatDuration(_topRemaining),
           style: const TextStyle(
             color: Colors.white,
             fontSize: 44,
@@ -851,7 +1069,7 @@ class _ActiveTimerScreenState extends State<ActiveTimerScreen> {
           ),
         ),
         Text(
-          bottomText,
+          _formatDuration(_bottomRemaining),
           style: const TextStyle(
             color: Colors.white,
             fontSize: 44,
@@ -918,10 +1136,5 @@ class _ActiveTimerScreenState extends State<ActiveTimerScreen> {
         ),
       ],
     );
-  }
-
-  String _formatDuration(Duration d) {
-    final totalSec = d.inSeconds;
-    return formatHms(totalSec ~/ 3600, (totalSec % 3600) ~/ 60, totalSec % 60);
   }
 }
